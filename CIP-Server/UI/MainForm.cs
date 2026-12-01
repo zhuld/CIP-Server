@@ -65,6 +65,7 @@ namespace CipServerSim.UI
         bool logPaused;                 // 暂停显示
         LogLineKind? logFilter;         // 类型过滤，null = 全部
         string logSearchText = "";      // 关键字过滤（不区分大小写）
+        bool hideLogHeartbeat;          // 隐藏心跳报文
         Timer logSearchTimer;           // 搜索防抖：停止输入 250ms 后重建
 
         FlatButton btnStartStop;
@@ -86,6 +87,7 @@ namespace CipServerSim.UI
         ToolStripButton btnScrollToggle;
         ToolStripButton btnLogPause;
         ToolStripButton btnLogWrap;
+        ToolStripButton btnHideHeartbeat;
         ComboBox cboLogFilter;
         TextBox txtLogSearch;
         Label lblLogStat;
@@ -519,12 +521,18 @@ namespace CipServerSim.UI
             btnLogWrap.Click += delegate { rtbLog.WordWrap = btnLogWrap.Checked; };
             btnLogPause = new ToolStripButton { Text = "暂停", CheckOnClick = true };
             btnLogPause.Click += delegate { SetLogPaused(btnLogPause.Checked); };
+            btnHideHeartbeat = new ToolStripButton { Text = "隐藏心跳", CheckOnClick = true, Checked = false };
+            btnHideHeartbeat.Click += delegate
+            {
+                hideLogHeartbeat = btnHideHeartbeat.Checked;
+                RebuildLogText();
+            };
             var btnClear = new ToolStripButton { Text = "清空" };
             btnClear.Click += delegate { ClearLog(); };
             barToggle.Items.AddRange(new ToolStripItem[]
             {
                 btnHexToggle, btnScrollToggle, btnLogWrap, new ToolStripSeparator(),
-                btnLogPause, new ToolStripSeparator(), btnClear
+                btnLogPause, btnHideHeartbeat, new ToolStripSeparator(), btnClear
             });
             UiTheme.StyleToolStrip(barToggle, true);
             var barToggleHost = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.LogBack };
@@ -969,7 +977,7 @@ namespace CipServerSim.UI
         {
             if (rtbLog == null || rtbLog.IsDisposed) return;
             LogLineKind kind = logView.Add(line);
-            if (!logPaused && LogViewState.Match(kind, line, logFilter, logSearchText))
+            if (!logPaused && LogViewState.Match(kind, line, logFilter, logSearchText, hideLogHeartbeat))
             {
                 AppendLogLine(line, LineColor(kind));
                 if (btnScrollToggle.Checked)
@@ -1019,7 +1027,7 @@ namespace CipServerSim.UI
         void RebuildLogText()
         {
             if (rtbLog == null || rtbLog.IsDisposed) return;
-            logView.SetCriteria(logFilter, logSearchText);
+            logView.SetCriteria(logFilter, logSearchText, hideLogHeartbeat);
             bool wasVisible = rtbLog.Visible;
             if (wasVisible) rtbLog.Visible = false;    // 隐藏后整块重建，避免逐段刷新闪烁
             try
@@ -1027,7 +1035,7 @@ namespace CipServerSim.UI
                 rtbLog.Clear();
                 foreach (var rec in logView.Records)
                 {
-                    if (!LogViewState.Match(rec.Kind, rec.Text, logFilter, logSearchText)) continue;
+                    if (!LogViewState.Match(rec.Kind, rec.Text, logFilter, logSearchText, hideLogHeartbeat)) continue;
                     AppendLogLine(rec.Text, LineColor(rec.Kind));
                 }
                 if (btnScrollToggle.Checked)
@@ -1051,6 +1059,7 @@ namespace CipServerSim.UI
             sb.Append("显示 ").Append(logView.MatchCount).Append('/').Append(logView.Count).Append(" 条");
             if (logFilter.HasValue) sb.Append(" · 已按类型过滤");
             if (!string.IsNullOrEmpty(logSearchText)) sb.Append(" · 关键字 ").Append(logSearchText);
+            if (hideLogHeartbeat) sb.Append(" · 已隐藏心跳");
             if (logPaused) sb.Append(" · 已暂停（仍在记录）");
             sb.Append(" · 同时写入 cip.log");
             lblLogStat.Text = sb.ToString();
@@ -1078,7 +1087,7 @@ namespace CipServerSim.UI
         /// <summary>把当前筛选条件下的日志导出为文本文件（UTF-8 无 BOM，文件名带时间戳）</summary>
         void ExportLog()
         {
-            string text = logView.BuildText(logFilter, logSearchText);
+            string text = logView.BuildText(logFilter, logSearchText, hideLogHeartbeat);
             if (text.Length == 0)
             {
                 MessageBox.Show("当前筛选条件下没有可导出的日志", "导出日志",

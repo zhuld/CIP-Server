@@ -17,11 +17,11 @@ python-cipclient 等客户端程序，无需真实的 Crestron 处理器。
 
 - **模拟中控型号**：型号/固件版本/主机名可配置（CP4、MC4、PRO3、RMC4 等任意字符串）
 - **IPID 模拟**：内置 IP 表（IPID → 设备名），Sign-On 时校验；
-  在表中 → 注册成功（`00 00 00 1F`），不在 → 拒绝（`FF FF 02`，与真实中控一致）
+  在表中 → 注册成功（`00 00 00 03`），不在 → 拒绝（`FF FF 02`，与真实中控一致）
 - **双端口监听**：
   - `41794` — CIP raw 消息协议（`[type][0x00][len][payload]`）
   - `41795` — Packetized CIP（`0D 00 [len] [type] [flag] [len2] [payload]`，触摸屏/XPanel 接入）
-- **Join 状态引擎**：数字（bit 打包）、模拟（16 位大端）、串口（UTF-8 文本）的
+- **Join 状态引擎**：数字（bit 打包，含 Pulse）、模拟（16 位大端）、串口（UTF-8 文本）的
   存储、实时广播、Update Request 全量回放（含 `0x16` 结束 / `0x1C` 就绪标记）
 - **会话管理**：Who-Is → Sign-On → 注册 → Update 回放 → Ping/Pong 保活
   （10s 间隔，连续 5 次无应答断开）；同一 IPID 重复注册自动抢占旧连接
@@ -94,7 +94,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-client.ps1 -Server 127.0.0.1
 
 | 项目 | 说明 |
 |---|---|
-| 注册成功 | `02 00 04 00 00 00 1F` |
+| 注册成功 | `02 00 04 00 00 00 03` |
 | IPID 不存在 | `02 00 03 FF FF 02` |
 | Who-Is | `0F 00 01 02`（服务器接受连接后主动发送） |
 | Sign-On 短格式 | `0A 00 0B 00 <IPID> …`（IPID 在 payload[1]） |
@@ -102,6 +102,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-client.ps1 -Server 127.0.0.1
 | Ping / Pong | `0D 00 02 00 00` / `0E 00 02 00 00` |
 | Update Request | Join 事件，join 类型 `0x03`，数据 `0x00` |
 | 数字 join | Join 事件 `0x00`：`[低8位][高7位|0x80(低电平)]`，join = (低 \| (高&0x7F)<<8) + 1 |
+| 数字 Pulse | Join 事件 `0x27`，数据布局与数字 join 相同；客户端连续发送高、低状态 |
 | 模拟 join | Join 事件 `0x14`：`[join-1 BE16][值 BE16]` |
 | 串口 join | Join 事件 `0x15`：`[join-1 BE16][0x03][文本]` |
 | Join 事件内层 | `[00 00 (dataLen+1) joinType data...]`，外层 `[05 00 innerLen]` |

@@ -53,10 +53,10 @@ namespace CipServerSim.Protocol
             return new byte[] { 0x0F, 0x00, 0x01, 0x02 };
         }
 
-        /// <summary>注册成功应答（与真实中控一致：payload 00 00 00 1F）</summary>
+        /// <summary>注册成功应答（payload 00 00 00 03）</summary>
         public static byte[] AcceptRegistration()
         {
-            return Wrapper(CipMessageTypes.ConnAccepted, new byte[] { 0x00, 0x00, 0x00, 0x1F });
+            return Wrapper(CipMessageTypes.ConnAccepted, new byte[] { 0x00, 0x00, 0x00, 0x03 });
         }
 
         /// <summary>注册失败应答（payload FF FF 02 = IPID 不存在）</summary>

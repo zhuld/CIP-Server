@@ -45,6 +45,7 @@ namespace CipServerSim.UI
         int count;   // 当前记录数（≤ capacity）
         LogLineKind? matchFilter;   // 统计匹配数所用的筛选条件
         string matchSearch = "";
+        bool matchHideHeartbeat;
 
         public LogViewState(int capacity)
         {
@@ -60,13 +61,14 @@ namespace CipServerSim.UI
         public int MatchCount { get; private set; }
 
         /// <summary>切换筛选条件并重算匹配数（仅在条件变化时调用一次）</summary>
-        public void SetCriteria(LogLineKind? filter, string search)
+        public void SetCriteria(LogLineKind? filter, string search, bool hideHeartbeat)
         {
             matchFilter = filter;
             matchSearch = search ?? "";
+            matchHideHeartbeat = hideHeartbeat;
             int n = 0;
             foreach (var r in Records)
-                if (Match(r.Kind, r.Text, matchFilter, matchSearch)) n++;
+                if (Match(r.Kind, r.Text, matchFilter, matchSearch, matchHideHeartbeat)) n++;
             MatchCount = n;
         }
 
@@ -90,12 +92,12 @@ namespace CipServerSim.UI
             {
                 // 环已满：先扣掉即将被覆盖记录所占的匹配数，保证 MatchCount 始终精确
                 LogRecord old = buffer[head];
-                if (Match(old.Kind, old.Text, matchFilter, matchSearch)) MatchCount--;
+                if (Match(old.Kind, old.Text, matchFilter, matchSearch, matchHideHeartbeat)) MatchCount--;
             }
             LogRecord rec = buffer[head];
             rec.Kind = kind;
             rec.Text = line;
-            if (Match(kind, line, matchFilter, matchSearch)) MatchCount++;
+            if (Match(kind, line, matchFilter, matchSearch, matchHideHeartbeat)) MatchCount++;
             head = (head + 1) % buffer.Length;
             if (!full) count++;
             return kind;
@@ -119,21 +121,32 @@ namespace CipServerSim.UI
         }
 
         /// <summary>判断一行是否符合当前过滤条件（filter 为 null 表示不限类型）</summary>
-        public static bool Match(LogLineKind kind, string text, LogLineKind? filter, string search)
+        public static bool Match(LogLineKind kind, string text, LogLineKind? filter, string search, bool hideHeartbeat)
         {
             if (filter.HasValue && kind != filter.Value) return false;
+            if (hideHeartbeat && IsHeartbeat(text)) return false;
             if (!string.IsNullOrEmpty(search) &&
                 (text == null || text.IndexOf(search, StringComparison.OrdinalIgnoreCase) < 0)) return false;
             return true;
         }
 
+        /// <summary>识别 packetized 心跳、raw Ping/Pong 心跳及心跳应答日志。</summary>
+        public static bool IsHeartbeat(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            return text.IndexOf("heartbeat", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("心跳", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Ping(", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Pong(", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>把符合条件的记录拼成文本（重建显示与导出共用；行尾统一 \n 便于 RichTextBox 处理）</summary>
-        public string BuildText(LogLineKind? filter, string search)
+        public string BuildText(LogLineKind? filter, string search, bool hideHeartbeat)
         {
             var sb = new StringBuilder(count * 64);
             foreach (var r in Records)
             {
-                if (!Match(r.Kind, r.Text, filter, search)) continue;
+                if (!Match(r.Kind, r.Text, filter, search, hideHeartbeat)) continue;
                 sb.Append(r.Text).Append('\n');
             }
             return sb.ToString();

@@ -73,7 +73,7 @@ Write-Host ("=== 2. Sign-On IPID 0x{0:X2} ===" -f $Ipid)
 $signon = [byte[]](0x0A, 0x00, 0x0B, 0x00, [byte]$Ipid, 0xA3, 0x42, 0x40, 0x02, 0x00, 0x00, 0xD1, 0x01, 0x00)
 Send-Bytes $signon "Sign-On"
 Read-For 2
-Check "IPID registration accepted" (Has-Bytes (Rx-Hex) "02 00 04 00 00 00 1F")
+Check "IPID registration accepted" (Has-Bytes (Rx-Hex) "02 00 04 00 00 00 03")
 
 Write-Host "=== 3. Join 1 high: select Mode_1 ==="
 $mark = $rx.Count

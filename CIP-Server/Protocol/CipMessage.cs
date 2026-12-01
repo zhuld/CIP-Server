@@ -37,7 +37,7 @@ namespace CipServerSim.Protocol
     {
         public const byte Ack = 0x00;             // 通用确认
         public const byte ServerSignOn = 0x01;    // Sign-On 长格式，IPID 位于 payload[5]
-        public const byte ConnAccepted = 0x02;    // 注册应答：00 00 00 1F=成功 / FF FF 02=IPID 不存在
+        public const byte ConnAccepted = 0x02;    // 注册应答：00 00 00 03=成功 / FF FF 02=IPID 不存在
         public const byte ClientDisconnect = 0x03;// 中控主动断开通知
         public const byte ConnRefused = 0x04;     // 注册被拒（部分客户端实现使用）
         public const byte JoinEvent = 0x05;       // Join 事件/Update，负载内含 join 类型与数据
@@ -64,7 +64,8 @@ namespace CipServerSim.Protocol
         public const byte SerialAlt = 0x12;     // 串口 join（变体 0x12）
         public const byte SerialUtf8 = 0x15;    // 串口 join（现代格式）：data=[join-1 BE16][0x03][文本]
         public const byte SerialUnicode = 0x34; // 串口 join（Unicode 变体，内层结构不同）
-        public const byte DigitalSmart = 0x27;  // SmartObject 数字（作为 subtype 内的类型码）
+        public const byte Pulse = 0x27;         // 数字 Pulse（与数字 join 相同的数据格式）
+        public const byte DigitalSmart = Pulse; // SmartObject 数字（作为 subtype 内的类型码）
         public const byte SmartObject = 0x38;   // SmartObject 事件（本模拟器仅记录日志）
     }
 }

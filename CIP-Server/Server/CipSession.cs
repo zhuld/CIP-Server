@@ -6,7 +6,7 @@
 //  会话生命周期（raw 41794 为例）:
 //    TCP Accept → 发送 Who-Is(0F 00 01 02)
 //    → 客户端 Sign-On(0x0A 或 0x01，携带 IPID)
-//    → 校验 IP 表: 命中→注册成功(02 00 04 00 00 00 1F)；
+//    → 校验 IP 表: 命中→注册成功(02 00 04 00 00 00 03)；
 //                  未命中→拒绝(02 00 03 FF FF 02) 并在 1s 后断开
 //    → 客户端 Update Request → 回放全部 join 状态 + 0x16 + 0x1C
 //    → Ping/Pong 保活（10s 间隔，连续 5 次无应答断开）
@@ -379,8 +379,8 @@ namespace CipServerSim.Server
         }
 
         /// <summary>
-        /// 处理客户端发来的 Join 事件：数字/模拟/串口写入 JoinState（Remote 来源，不回环广播）；
-        /// Update Request（join 类型 0x03 + 数据 0x00）触发全量回放。
+        /// 处理客户端发来的 Join 事件：数字/Pulse/模拟/串口写入 JoinState
+        /// （Remote 来源，不回环广播）；Update Request（join 类型 0x03 + 数据 0x00）触发全量回放。
         /// </summary>
         void HandleJoinEvent(byte[] payload)
         {
@@ -394,6 +394,7 @@ namespace CipServerSim.Server
             switch (joinType)
             {
                 case CipJoinTypes.Digital:
+                case CipJoinTypes.Pulse:
                     if (data.Length >= 2)
                     {
                         int join = (data[0] | ((data[1] & 0x7F) << 8)) + 1;
