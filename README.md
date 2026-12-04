@@ -23,6 +23,8 @@ python-cipclient 等客户端程序，无需真实的 Crestron 处理器。
   - `41795` — Packetized CIP（`0D 00 [len] [type] [flag] [len2] [payload]`，触摸屏/XPanel 接入）
 - **Join 状态引擎**：数字（bit 打包，含 Pulse）、模拟（16 位大端）、串口（UTF-8 文本）的
   存储、实时广播、Update Request 全量回放（含 `0x16` 结束 / `0x1C` 就绪标记）
+- **控制码回发**：客户端发来的数字（含 Pulse）与模拟 join 在更新状态后立即原样回发给
+  发送方，作为控制码收到确认（串口 join 不回发）
 - **会话管理**：Who-Is → Sign-On → 注册 → Update 回放 → Ping/Pong 保活
   （10s 间隔，连续 5 次无应答断开）；同一 IPID 重复注册自动抢占旧连接
 - **图形界面**：

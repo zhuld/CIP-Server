@@ -380,7 +380,9 @@ namespace CipServerSim.Server
 
         /// <summary>
         /// 处理客户端发来的 Join 事件：数字/Pulse/模拟/串口写入 JoinState
-        /// （Remote 来源，不回环广播）；Update Request（join 类型 0x03 + 数据 0x00）触发全量回放。
+        /// （Remote 来源，不向其他客户端广播）；数字/模拟控制码在更新状态后
+        /// 立即原样回发给发送方，作为控制码收到确认；
+        /// Update Request（join 类型 0x03 + 数据 0x00）触发全量回放。
         /// </summary>
         void HandleJoinEvent(byte[] payload)
         {
@@ -399,17 +401,26 @@ namespace CipServerSim.Server
                     {
                         int join = (data[0] | ((data[1] & 0x7F) << 8)) + 1;
                         bool state = (data[1] & 0x80) == 0;
-                        owner.Joins.SetDigital(join, state, JoinSource.Remote, PeerText());
+                        if (owner.Joins.SetDigital(join, state, JoinSource.Remote, PeerText()))
+                        {
+                            SendRaw(CipCodec.JoinEvent(joinType, data),
+                                string.Format("回发 数字 join {0} = {1}", join, state ? "高" : "低"));
+                        }
                     }
                     break;
                 case CipJoinTypes.Analog:
                 case CipJoinTypes.AnalogAlt:
+                    bool echoAnalog = false;
                     for (int i = 0; i + 3 < data.Length; i += 4)
                     {
                         int join = ((data[i] << 8) | data[i + 1]) + 1;
                         int value = (data[i + 2] << 8) | data[i + 3];
-                        owner.Joins.SetAnalog(join, value, JoinSource.Remote, PeerText());
+                        if (owner.Joins.SetAnalog(join, value, JoinSource.Remote, PeerText()))
+                            echoAnalog = true;
                     }
+                    // 多组 join/值共用一个负载，整体原样回发可保持控制码字节不变
+                    if (echoAnalog)
+                        SendRaw(CipCodec.JoinEvent(joinType, data), "回发 模拟 join 控制码");
                     break;
                 case CipJoinTypes.Serial:
                 case CipJoinTypes.SerialAlt:
