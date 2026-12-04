@@ -3,10 +3,10 @@
 //  文件: Server/CipServer.cs
 //  说明: TCP 监听器与会话容器。
 //        - 41794 端口 → raw 框架会话；41795 端口 → packetized 框架会话
-//        - 订阅 JoinState 的本地变更事件（UI 手动操作），广播给全部已注册会话
-//        - 客户端发来的 join（Remote 来源）只更新状态、不向其他客户端广播，
-//          避免把消息弹回给发送方；其中数字/Pulse/模拟控制码由会话层
-//          立即原样回发给发送方（见 CipSession.HandleJoinEvent）
+//        - 订阅 JoinState 的变更事件并广播给全部已注册会话：
+//          数字/模拟变化（无论来自界面还是客户端输入）都作为反馈输出广播，
+//          因此客户端输入高电平时，对应 join 的反馈输出也为高；
+//          串口变化仅在本地（界面）产生，不广播客户端写入的文本
 // ============================================================================
 
 using System;
@@ -185,19 +185,20 @@ namespace CipServerSim.Server
             }
         }
 
-        // 本地（UI）join 变化 → 广播给所有已注册客户端
+        // join 变化 → 作为反馈输出广播给全部已注册客户端（含发送方）。
+        // 数字统一用普通数字 join(0x00) 编码：客户端输入的 Pulse(0x27) 也会转成
+        // 高/低数字反馈，模拟统一用 0x14 编码，保证输出帧与输入类型无关。
         void Joins_DigitalChanged(int join, bool value, JoinSource src, string info)
         {
-            if (src == JoinSource.Remote) return;
             SendToRegistered(CipCodec.DigitalJoinEvent(join, value));
         }
 
         void Joins_AnalogChanged(int join, int value, JoinSource src, string info)
         {
-            if (src == JoinSource.Remote) return;
             SendToRegistered(CipCodec.AnalogJoinEvent(join, value));
         }
 
+        // 串口 join 不做输入→输出映射：客户端写入的文本只更新本地状态（供界面查看）
         void Joins_SerialChanged(int join, string value, JoinSource src, string info)
         {
             if (src == JoinSource.Remote) return;
