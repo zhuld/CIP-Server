@@ -28,7 +28,7 @@ namespace CipServerSim.Protocol
                         ? string.Format("Sign-On 短格式(IPID 0x{0:X2})", m.Payload[1])
                         : "Sign-On 短格式(无 IPID)";
                 case CipMessageTypes.ConnAccepted:
-                    if (m.Payload.Length == 4 && m.Payload[3] == 0x03) return "注册成功";
+                    if (m.Payload.Length == 4 && (m.Payload[3] == 0x1F || m.Payload[3] == 0x03)) return "注册成功";
                     if (m.Payload.Length == 3 && m.Payload[0] == 0xFF && m.Payload[1] == 0xFF && m.Payload[2] == 0x02)
                         return "注册失败(IPID 不存在)";
                     return "注册应答";

@@ -45,7 +45,7 @@ $signon[0] = 0x0A; $signon[1] = 0x00; $signon[2] = 0x0B; $signon[3] = 0x00; $sig
 $signon[5] = 0xA3; $signon[6] = 0x42; $signon[7] = 0x40; $signon[8] = 0x02; $signon[9] = 0x00
 $signon[10] = 0x00; $signon[11] = 0xD1; $signon[12] = 0x01; $signon[13] = 0x00
 Send $signon "Sign-On"
-Write-Host "  (预期注册成功: 02 00 04 00 00 00 03)"
+Write-Host "  (预期注册成功: 02 00 04 00 00 00 1F)"
 Show-Rx 3
 
 Write-Host "=== 3. 发送数字 join 5 按下(高电平) ==="

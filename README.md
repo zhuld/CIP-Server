@@ -17,7 +17,7 @@ python-cipclient 等客户端程序，无需真实的 Crestron 处理器。
 
 - **模拟中控型号**：型号/固件版本/主机名可配置（CP4、MC4、PRO3、RMC4 等任意字符串）
 - **IPID 模拟**：内置 IP 表（IPID → 设备名），Sign-On 时校验；
-  在表中 → 注册成功（`00 00 00 03`），不在 → 拒绝（`FF FF 02`，与真实中控一致）
+  在表中 → 注册成功（`00 00 00 1F`），不在 → 拒绝（`FF FF 02`，与真实中控一致）
 - **双端口监听**：
   - `41794` — CIP raw 消息协议（`[type][0x00][len][payload]`）
   - `41795` — Packetized CIP（`0D 00 [len] [type] [flag] [len2] [payload]`，触摸屏/XPanel 接入）
@@ -98,7 +98,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-client.ps1 -Server 127.0.0.1
 
 | 项目 | 说明 |
 |---|---|
-| 注册成功 | `02 00 04 00 00 00 03` |
+| 注册成功 | `02 00 04 00 00 00 1F` |
 | IPID 不存在 | `02 00 03 FF FF 02` |
 | Who-Is | `0F 00 01 02`（服务器接受连接后主动发送） |
 | Sign-On 短格式 | `0A 00 0B 00 <IPID> …`（IPID 在 payload[1]） |

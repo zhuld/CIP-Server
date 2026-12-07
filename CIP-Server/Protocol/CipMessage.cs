@@ -35,7 +35,7 @@ namespace CipServerSim.Protocol
     {
         public const byte Ack = 0x00;             // 通用确认
         public const byte ServerSignOn = 0x01;    // Sign-On 长格式，IPID 位于 payload[5]
-        public const byte ConnAccepted = 0x02;    // 注册应答：00 00 00 03=成功 / FF FF 02=IPID 不存在
+        public const byte ConnAccepted = 0x02;    // 注册应答：00 00 00 1F=成功(03 亦可) / FF FF 02=IPID 不存在
         public const byte ClientDisconnect = 0x03;// 中控主动断开通知
         public const byte ConnRefused = 0x04;     // 注册被拒（部分客户端实现使用）
         public const byte JoinEvent = 0x05;       // Join 事件/Update，负载内含 join 类型与数据
