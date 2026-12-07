@@ -67,10 +67,39 @@ namespace CipServerSim.Logging
             return sb.ToString();
         }
 
+        /// <summary>
+        /// 把控制字符（CR/LF/TAB 及 C0/C1 非可见字符）转义为 \xNN。
+        /// 串口 join 文本等外部输入会原样进入日志，不转义会被注入换行/终端控制序列，
+        /// 从而伪造或污染 cip.log 与界面日志行（CWE-117）。
+        /// </summary>
+        static string Sanitize(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            StringBuilder sb = null;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c < 0x20 || c == 0x7F || (c >= 0x80 && c <= 0x9F))
+                {
+                    if (sb == null)
+                    {
+                        sb = new StringBuilder(text.Length + 8);
+                        sb.Append(text, 0, i);
+                    }
+                    sb.Append("\\x").Append(((int)c).ToString("X2"));
+                }
+                else if (sb != null)
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb == null ? text : sb.ToString();
+        }
+
         /// <summary>把一行日志写入文件并推送给 UI 订阅者</summary>
         static void Emit(string text, string hex)
         {
-            var line = string.Format("[{0:HH:mm:ss.fff}] {1}", DateTime.Now, text);
+            var line = string.Format("[{0:HH:mm:ss.fff}] {1}", DateTime.Now, Sanitize(text));
             if (!string.IsNullOrEmpty(hex)) line += "   | " + hex;
             lock (gate)
             {

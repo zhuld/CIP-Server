@@ -91,7 +91,6 @@ namespace CipServerSim.UI
             return path;
         }
 
-        /// <summary>圆角填充</summary>
         /// <summary>圆角填充（半径按 DPI 缩放；绘制时半径自动收敛到短边一半以内）</summary>
         public static void FillRounded(Graphics g, Rectangle bounds, int radius, Color color)
         {

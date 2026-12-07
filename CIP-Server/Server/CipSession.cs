@@ -50,6 +50,12 @@ namespace CipServerSim.Server
         /// <summary>socket 写超时：避免无响应客户端把 UI 线程/心跳线程长期阻塞</summary>
         const int SendTimeoutMs = 5000;
 
+        /// <summary>
+        /// 接收缓冲上限：正常单帧最大约 64KB（packetized），超过此值说明对端持续发送
+        /// 无法组帧的畸形数据，直接断开以避免内存被无界占用。
+        /// </summary>
+        const int MaxReceiveBuffer = 131072;
+
         readonly CipServer owner;
         readonly TcpClient tcp;
         readonly NetworkStream stream;
@@ -191,6 +197,11 @@ namespace CipServerSim.Server
                     if (n <= 0) break;                 // 对端正常关闭
                     TouchActivity();
                     for (int i = 0; i < n; i++) acc.Add(tmp[i]);
+                    if (acc.Count > MaxReceiveBuffer)
+                    {
+                        Close("接收缓冲超限(疑似畸形报文)");
+                        return;
+                    }
 
                     // raw 会话中出现 packetized 帧头（0D 00 00 xx）时自动切换解析模式。
                     // 与 raw Ping（0D 00 02 00 00）不冲突：第 3 字节分别为 0x00 / 0x02。
@@ -312,13 +323,21 @@ namespace CipServerSim.Server
             switch (m.Type)
             {
                 case CipMessageTypes.ServerSignOn:
-                    if (m.Payload.Length >= 6) HandleSignOn(m.Payload[5], "长格式 0x01");
-                    break;
                 case CipMessageTypes.ClientSignOn:
-                    if (m.Payload.Length >= 2) HandleSignOn(m.Payload[1], "短格式 0x0A");
+                    // 只允许在未注册阶段完成一次 Sign-On；注册后不再接受切换 IPID
+                    if (State != SessionState.Connecting) break;
+                    if (m.Type == CipMessageTypes.ServerSignOn)
+                    {
+                        if (m.Payload.Length >= 6) HandleSignOn(m.Payload[5], "长格式 0x01");
+                    }
+                    else if (m.Payload.Length >= 2)
+                    {
+                        HandleSignOn(m.Payload[1], "短格式 0x0A");
+                    }
                     break;
                 case CipMessageTypes.JoinEvent:
-                    HandleJoinEvent(m.Payload);
+                    // 未通过 IP 表注册的会话不得写 join / 请求状态回放
+                    if (RequireRegistered(m.Type)) HandleJoinEvent(m.Payload);
                     break;
                 case CipMessageTypes.Ping:
                     SendRaw(CipCodec.Pong(), "Pong(心跳应答)");
@@ -327,7 +346,7 @@ namespace CipServerSim.Server
                     if (missedPings > 0) missedPings--;
                     break;
                 case CipMessageTypes.Unicode:
-                    HandleUnicode(m.Payload);
+                    if (RequireRegistered(m.Type)) HandleUnicode(m.Payload);
                     break;
                 case CipMessageTypes.ClientDisconnect:
                     Close("客户端发送断开通知");
@@ -342,6 +361,17 @@ namespace CipServerSim.Server
                     Log.Info(string.Format("{0} 收到未处理的 CIP 消息类型 0x{1:X2}", PeerText(), m.Type));
                     break;
             }
+        }
+
+        /// <summary>
+        /// 仅已注册（IPID 通过 IP 表校验）的会话可写入 join / 请求回放；
+        /// 未注册会话的此类消息直接忽略，防止伪造反馈或读取设备状态。
+        /// </summary>
+        bool RequireRegistered(byte type)
+        {
+            if (State == SessionState.Registered) return true;
+            Log.Info(string.Format("{0} 未注册，忽略 0x{1:X2} 消息(Join/回放需先完成 IPID 注册)", PeerText(), type));
+            return false;
         }
 
         /// <summary>Sign-On：校验 IPID 是否在 IP 表中，注册成功或拒绝</summary>
@@ -445,6 +475,7 @@ namespace CipServerSim.Server
         /// <summary>Update Request 应答：回放所有被触碰过的 join 状态，最后发 Update 结束/就绪标记</summary>
         void SendAllJoins()
         {
+            if (State != SessionState.Registered) return;   // 双保险：未注册会话不回放状态
             foreach (int j in owner.Joins.GetTouchedDigital())
             {
                 if (owner.Joins.GetDigital(j))

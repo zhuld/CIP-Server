@@ -54,7 +54,6 @@ namespace CipServerSim.UI
             for (int i = 0; i < capacity; i++) buffer[i] = new LogRecord();
         }
 
-        public int Capacity { get { return buffer.Length; } }
         public int Count { get { return count; } }
 
         /// <summary>当前筛选条件下的记录数（随 Add 增量维护，高频日志下无需全量扫描）</summary>

@@ -5,7 +5,6 @@
 //        便于在不看十六进制的情况下理解报文内容（如“数字 join 5 = 高”）。
 // ============================================================================
 
-using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -74,7 +73,7 @@ namespace CipServerSim.Protocol
                             int value = (data[i + 2] << 8) | data[i + 3];
                             parts.Add(string.Format("模拟 join {0} = {1}", join, value));
                         }
-                        return parts.Count > 0 ? string.Join("; ", parts.ToArray()) : "模拟 join(数据不足)";
+                        return parts.Count > 0 ? string.Join("; ", parts) : "模拟 join(数据不足)";
                     }
                 case CipJoinTypes.Serial:
                 case CipJoinTypes.SerialAlt:

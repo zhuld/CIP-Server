@@ -60,7 +60,7 @@ namespace CipServerSim.UI
         }
 
         /// <summary>页签区域总高度（页签高 + 与内容区的间距），内容区据此定位</summary>
-        public int HeaderAreaHeight { get { return HeaderHeight + HeaderGap; } }
+        int HeaderAreaHeight { get { return HeaderHeight + HeaderGap; } }
 
         /// <summary>添加页签并承载内容控件（首个页签自动选中）</summary>
         public void AddTab(string title, Control content)

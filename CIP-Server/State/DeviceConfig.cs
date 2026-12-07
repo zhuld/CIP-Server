@@ -137,7 +137,7 @@ namespace CipServerSim.State
             if (IpTable != null)
                 foreach (var e in IpTable)
                     parts.Add(string.Format("0x{0:X2}({1})", e.Ipid, e.Name ?? ""));
-            return string.Join(", ", parts.ToArray());
+            return string.Join(", ", parts);
         }
     }
 }

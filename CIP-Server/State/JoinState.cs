@@ -80,7 +80,7 @@ namespace CipServerSim.State
                 digital[join - 1] = value;
                 digitalTime[join - 1] = DateTime.Now;
                 digitalInfo[join - 1] = info ?? "";
-                if (!digitalTouched.Contains(join)) digitalTouched.Add(join);
+                digitalTouched.Add(join);
             }
             var h = DigitalChanged;
             if (h != null) h(join, value, src, info);
@@ -119,7 +119,7 @@ namespace CipServerSim.State
                 analog[join - 1] = value;
                 analogTime[join - 1] = DateTime.Now;
                 analogInfo[join - 1] = info ?? "";
-                if (!analogTouched.Contains(join)) analogTouched.Add(join);
+                analogTouched.Add(join);
             }
             var h = AnalogChanged;
             if (h != null) h(join, value, src, info);
@@ -156,7 +156,7 @@ namespace CipServerSim.State
                 serial[join - 1] = text ?? "";
                 serialTime[join - 1] = DateTime.Now;
                 serialInfo[join - 1] = info ?? "";
-                if (!serialTouched.Contains(join)) serialTouched.Add(join);
+                serialTouched.Add(join);
             }
             var h = SerialChanged;
             if (h != null) h(join, text ?? "", src, info);

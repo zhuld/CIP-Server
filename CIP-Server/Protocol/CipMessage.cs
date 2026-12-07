@@ -6,8 +6,6 @@
 //        设备流量的逆向工程，供 CipCodec / CipSession 共用，勿随意改动。
 // ============================================================================
 
-using System;
-
 namespace CipServerSim.Protocol
 {
     /// <summary>
