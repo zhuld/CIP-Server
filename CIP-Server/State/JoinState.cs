@@ -13,6 +13,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using CipServerSim.Logging;
 
 namespace CipServerSim.State
@@ -26,6 +27,11 @@ namespace CipServerSim.State
     /// </summary>
     public sealed class JoinState
     {
+        const int PersistenceSignature = 0x4A535431;
+        const int PersistenceVersion = 1;
+        static readonly string PersistencePath =
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "joinstate.dat");
+
         readonly bool[] digital;
         readonly int[] analog;
         readonly string[] serial;
@@ -51,9 +57,12 @@ namespace CipServerSim.State
 
         public JoinState(DeviceConfig cfg)
         {
-            DigitalCount = cfg.DigitalJoins > 0 ? cfg.DigitalJoins : 256;
-            AnalogCount = cfg.AnalogJoins > 0 ? cfg.AnalogJoins : 128;
-            SerialCount = cfg.SerialJoins > 0 ? cfg.SerialJoins : 64;
+            DigitalCount = cfg.DigitalJoins > 0 && cfg.DigitalJoins <= DeviceConfig.MaxDigitalJoins
+                ? cfg.DigitalJoins : 256;
+            AnalogCount = cfg.AnalogJoins > 0 && cfg.AnalogJoins <= DeviceConfig.MaxAnalogJoins
+                ? cfg.AnalogJoins : 128;
+            SerialCount = cfg.SerialJoins > 0 && cfg.SerialJoins <= DeviceConfig.MaxSerialJoins
+                ? cfg.SerialJoins : 64;
             digital = new bool[DigitalCount];
             analog = new int[AnalogCount];
             serial = new string[SerialCount];
@@ -63,6 +72,7 @@ namespace CipServerSim.State
             digitalInfo = new string[DigitalCount];
             analogInfo = new string[AnalogCount];
             serialInfo = new string[SerialCount];
+            LoadPersistedState();
         }
 
         // ---------------- 数字 ----------------
@@ -81,6 +91,7 @@ namespace CipServerSim.State
                 digitalTime[join - 1] = DateTime.Now;
                 digitalInfo[join - 1] = info ?? "";
                 digitalTouched.Add(join);
+                SavePersistedState();
             }
             var h = DigitalChanged;
             if (h != null) h(join, value, src, info);
@@ -120,6 +131,7 @@ namespace CipServerSim.State
                 analogTime[join - 1] = DateTime.Now;
                 analogInfo[join - 1] = info ?? "";
                 analogTouched.Add(join);
+                SavePersistedState();
             }
             var h = AnalogChanged;
             if (h != null) h(join, value, src, info);
@@ -157,6 +169,7 @@ namespace CipServerSim.State
                 serialTime[join - 1] = DateTime.Now;
                 serialInfo[join - 1] = info ?? "";
                 serialTouched.Add(join);
+                SavePersistedState();
             }
             var h = SerialChanged;
             if (h != null) h(join, text ?? "", src, info);
@@ -189,6 +202,236 @@ namespace CipServerSim.State
             var list = new List<int>(set);
             list.Sort();
             return list.ToArray();
+        }
+
+        void LoadPersistedState()
+        {
+            if (!File.Exists(PersistencePath)) return;
+            try
+            {
+                PersistedState state;
+                using (var stream = File.OpenRead(PersistencePath))
+                using (var reader = new BinaryReader(stream))
+                {
+                    if (reader.ReadInt32() != PersistenceSignature ||
+                        reader.ReadInt32() != PersistenceVersion)
+                        throw new InvalidDataException("joinstate.dat 格式不受支持");
+
+                    int digitalCount = ReadPersistedCount(reader, DeviceConfig.MaxDigitalJoins);
+                    int analogCount = ReadPersistedCount(reader, DeviceConfig.MaxAnalogJoins);
+                    int serialCount = ReadPersistedCount(reader, DeviceConfig.MaxSerialJoins);
+                    state = new PersistedState
+                    {
+                        Digital = ReadDigital(reader, digitalCount),
+                        Analog = ReadAnalog(reader, analogCount),
+                        Serial = ReadSerial(reader, serialCount)
+                    };
+                }
+
+                CopyDigital(state.Digital);
+                CopyAnalog(state.Analog);
+                CopySerial(state.Serial);
+            }
+            catch (Exception ex)
+            {
+                Log.Info("× joinstate.dat 加载失败，使用默认 join 状态: " + ex.Message);
+            }
+        }
+
+        static int ReadPersistedCount(BinaryReader reader, int maximum)
+        {
+            int count = reader.ReadInt32();
+            if (count < 0 || count > maximum)
+                throw new InvalidDataException("joinstate.dat 中的 join 数量无效");
+            return count;
+        }
+
+        static PersistedDigital[] ReadDigital(BinaryReader reader, int count)
+        {
+            var result = new PersistedDigital[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = new PersistedDigital
+                {
+                    Value = reader.ReadBoolean(),
+                    Time = DateTime.FromBinary(reader.ReadInt64()),
+                    Info = reader.ReadString(),
+                    Touched = reader.ReadBoolean()
+                };
+            }
+            return result;
+        }
+
+        static PersistedAnalog[] ReadAnalog(BinaryReader reader, int count)
+        {
+            var result = new PersistedAnalog[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = new PersistedAnalog
+                {
+                    Value = reader.ReadInt32(),
+                    Time = DateTime.FromBinary(reader.ReadInt64()),
+                    Info = reader.ReadString(),
+                    Touched = reader.ReadBoolean()
+                };
+            }
+            return result;
+        }
+
+        static PersistedSerial[] ReadSerial(BinaryReader reader, int count)
+        {
+            var result = new PersistedSerial[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = new PersistedSerial
+                {
+                    Value = reader.ReadString(),
+                    Time = DateTime.FromBinary(reader.ReadInt64()),
+                    Info = reader.ReadString(),
+                    Touched = reader.ReadBoolean()
+                };
+            }
+            return result;
+        }
+
+        void CopyDigital(PersistedDigital[] saved)
+        {
+            int count = Math.Min(saved.Length, digital.Length);
+            for (int i = 0; i < count; i++)
+            {
+                digital[i] = saved[i].Value;
+                digitalTime[i] = saved[i].Time;
+                digitalInfo[i] = saved[i].Info;
+                if (saved[i].Touched) digitalTouched.Add(i + 1);
+            }
+        }
+
+        void CopyAnalog(PersistedAnalog[] saved)
+        {
+            int count = Math.Min(saved.Length, analog.Length);
+            for (int i = 0; i < count; i++)
+            {
+                analog[i] = saved[i].Value;
+                analogTime[i] = saved[i].Time;
+                analogInfo[i] = saved[i].Info;
+                if (saved[i].Touched) analogTouched.Add(i + 1);
+            }
+        }
+
+        void CopySerial(PersistedSerial[] saved)
+        {
+            int count = Math.Min(saved.Length, serial.Length);
+            for (int i = 0; i < count; i++)
+            {
+                serial[i] = saved[i].Value;
+                serialTime[i] = saved[i].Time;
+                serialInfo[i] = saved[i].Info;
+                if (saved[i].Touched) serialTouched.Add(i + 1);
+            }
+        }
+
+        // Called while sync is held so concurrent join updates cannot persist out of order.
+        void SavePersistedState()
+        {
+            string tempPath = PersistencePath + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var writer = new BinaryWriter(stream))
+                {
+                    writer.Write(PersistenceSignature);
+                    writer.Write(PersistenceVersion);
+                    writer.Write(digital.Length);
+                    writer.Write(analog.Length);
+                    writer.Write(serial.Length);
+                    WriteDigital(writer);
+                    WriteAnalog(writer);
+                    WriteSerial(writer);
+                    writer.Flush();
+                    stream.Flush(true);
+                }
+
+                if (File.Exists(PersistencePath))
+                    File.Replace(tempPath, PersistencePath, null);
+                else
+                    File.Move(tempPath, PersistencePath);
+            }
+            catch (Exception ex)
+            {
+                Log.Info("× joinstate.dat 保存失败: " + ex.Message);
+                try
+                {
+                    if (File.Exists(tempPath)) File.Delete(tempPath);
+                }
+                catch (Exception cleanupException)
+                {
+                    Log.Info("× joinstate.dat 临时文件清理失败: " + cleanupException.Message);
+                }
+            }
+        }
+
+        void WriteDigital(BinaryWriter writer)
+        {
+            for (int i = 0; i < digital.Length; i++)
+            {
+                writer.Write(digital[i]);
+                writer.Write(digitalTime[i].ToBinary());
+                writer.Write(digitalInfo[i] ?? "");
+                writer.Write(digitalTouched.Contains(i + 1));
+            }
+        }
+
+        void WriteAnalog(BinaryWriter writer)
+        {
+            for (int i = 0; i < analog.Length; i++)
+            {
+                writer.Write(analog[i]);
+                writer.Write(analogTime[i].ToBinary());
+                writer.Write(analogInfo[i] ?? "");
+                writer.Write(analogTouched.Contains(i + 1));
+            }
+        }
+
+        void WriteSerial(BinaryWriter writer)
+        {
+            for (int i = 0; i < serial.Length; i++)
+            {
+                writer.Write(serial[i] ?? "");
+                writer.Write(serialTime[i].ToBinary());
+                writer.Write(serialInfo[i] ?? "");
+                writer.Write(serialTouched.Contains(i + 1));
+            }
+        }
+
+        sealed class PersistedState
+        {
+            public PersistedDigital[] Digital;
+            public PersistedAnalog[] Analog;
+            public PersistedSerial[] Serial;
+        }
+
+        sealed class PersistedDigital
+        {
+            public bool Value;
+            public DateTime Time;
+            public string Info;
+            public bool Touched;
+        }
+
+        sealed class PersistedAnalog
+        {
+            public int Value;
+            public DateTime Time;
+            public string Info;
+            public bool Touched;
+        }
+
+        sealed class PersistedSerial
+        {
+            public string Value;
+            public DateTime Time;
+            public string Info;
+            public bool Touched;
         }
     }
 }

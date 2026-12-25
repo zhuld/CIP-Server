@@ -1,7 +1,7 @@
 // ============================================================================
 //  CIP-Server — Crestron CIP 协议模拟服务器（MIT License · 代码由 AI 辅助生成）
 //  文件: State/DeviceConfig.cs
-//  说明: 模拟器的全部配置（型号/固件/主机名/端口/IP 表/join 数量）。
+//  说明: 模拟器的全部配置（型号/固件/主机名/监听地址/端口/IP 表/join 数量）。
 //        使用 .NET 内置 JavaScriptSerializer (System.Web.Extensions) 读写
 //        config.json，键名与属性名保持一致（PascalCase）。
 // ============================================================================
@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Web.Script.Serialization;
 
 namespace CipServerSim.State
@@ -23,7 +24,7 @@ namespace CipServerSim.State
         public string Name { get; set; }
     }
 
-    /// <summary>模拟器配置：型号 / 固件 / 端口 / IP 表 / join 数量</summary>
+    /// <summary>模拟器配置：型号 / 固件 / 监听地址 / 端口 / IP 表 / join 数量</summary>
     public sealed class DeviceConfig
     {
         /// <summary>合法端口下限</summary>
@@ -32,9 +33,16 @@ namespace CipServerSim.State
         /// <summary>合法端口上限</summary>
         public const int MaxPort = 65535;
 
+        public const int MinIpid = 1;
+        public const int MaxIpid = 253;
+        public const int MaxDigitalJoins = 32768;
+        public const int MaxAnalogJoins = 65536;
+        public const int MaxSerialJoins = 65536;
+
         public string Model { get; set; }
         public string Firmware { get; set; }
         public string HostName { get; set; }
+        public string ListenAddress { get; set; }
         public int Port41794 { get; set; }
         public int Port41795 { get; set; }
         public bool Enable41795 { get; set; }
@@ -55,6 +63,7 @@ namespace CipServerSim.State
             Model = "CP4";
             Firmware = "v4.007.0014";
             HostName = "CIP-SIM";
+            ListenAddress = IPAddress.Loopback.ToString();
             Port41794 = 41794;
             Port41795 = 41795;
             Enable41795 = true;
@@ -89,12 +98,6 @@ namespace CipServerSim.State
                 cfg.LoadWarning = "config.json 加载失败，已改用默认配置: " + ex.Message;
             }
             cfg.Normalize();
-            if (cfg.IpTable.Count == 0)
-            {
-                // 空 IP 表会导致所有客户端注册被拒，给几个常用 IPID 便于开箱即用
-                cfg.IpTable.Add(new IpEntry { Ipid = 3, Name = "TSW-1070 触摸屏" });
-                cfg.IpTable.Add(new IpEntry { Ipid = 4, Name = "XPanel 2.0" });
-            }
             return cfg;
         }
 
@@ -108,14 +111,55 @@ namespace CipServerSim.State
             if (string.IsNullOrEmpty(Model)) Model = "CP4";
             if (string.IsNullOrEmpty(Firmware)) Firmware = "v4.007.0014";
             if (string.IsNullOrEmpty(HostName)) HostName = "CIP-SIM";
+            IPAddress listenAddress;
+            if (!IPAddress.TryParse(ListenAddress, out listenAddress))
+            {
+                ListenAddress = IPAddress.Loopback.ToString();
+                AddLoadWarning("ListenAddress 无效，已限制为本机回环地址");
+            }
+            else
+            {
+                ListenAddress = listenAddress.ToString();
+            }
             if (Port41794 < MinPort || Port41794 > MaxPort) Port41794 = 41794;
             if (Port41795 < MinPort || Port41795 > MaxPort) Port41795 = 41795;
             if (Enable41795 && Port41795 == Port41794)
                 Port41795 = Port41794 < MaxPort ? Port41794 + 1 : Port41794 - 1;
-            if (DigitalJoins <= 0) DigitalJoins = 256;
-            if (AnalogJoins <= 0) AnalogJoins = 128;
-            if (SerialJoins <= 0) SerialJoins = 64;
+            if (DigitalJoins <= 0 || DigitalJoins > MaxDigitalJoins)
+            {
+                if (DigitalJoins > MaxDigitalJoins) AddLoadWarning("DigitalJoins 超出协议范围，已恢复默认值");
+                DigitalJoins = 256;
+            }
+            if (AnalogJoins <= 0 || AnalogJoins > MaxAnalogJoins)
+            {
+                if (AnalogJoins > MaxAnalogJoins) AddLoadWarning("AnalogJoins 超出协议范围，已恢复默认值");
+                AnalogJoins = 128;
+            }
+            if (SerialJoins <= 0 || SerialJoins > MaxSerialJoins)
+            {
+                if (SerialJoins > MaxSerialJoins) AddLoadWarning("SerialJoins 超出协议范围，已恢复默认值");
+                SerialJoins = 64;
+            }
             if (IpTable == null) IpTable = new List<IpEntry>();
+
+            var validEntries = new List<IpEntry>(IpTable.Count);
+            var seenIpids = new HashSet<int>();
+            foreach (var entry in IpTable)
+            {
+                if (entry != null && entry.Ipid >= MinIpid && entry.Ipid <= MaxIpid &&
+                    seenIpids.Add(entry.Ipid))
+                    validEntries.Add(entry);
+                else
+                    AddLoadWarning("IP 表中的空项、重复项或无效 IPID 已忽略");
+            }
+            IpTable = validEntries;
+        }
+
+        void AddLoadWarning(string warning)
+        {
+            LoadWarning = string.IsNullOrEmpty(LoadWarning)
+                ? warning
+                : LoadWarning + "；" + warning;
         }
 
         public void Save(string path)
@@ -126,8 +170,8 @@ namespace CipServerSim.State
 
         public IpEntry FindIpEntry(int ipid)
         {
-            if (IpTable == null) return null;
-            foreach (var e in IpTable) if (e.Ipid == ipid) return e;
+            if (ipid < MinIpid || ipid > MaxIpid || IpTable == null) return null;
+            foreach (var e in IpTable) if (e != null && e.Ipid == ipid) return e;
             return null;
         }
 
@@ -136,7 +180,7 @@ namespace CipServerSim.State
             var parts = new List<string>();
             if (IpTable != null)
                 foreach (var e in IpTable)
-                    parts.Add(string.Format("0x{0:X2}({1})", e.Ipid, e.Name ?? ""));
+                    if (e != null) parts.Add(string.Format("0x{0:X2}({1})", e.Ipid, e.Name ?? ""));
             return string.Join(", ", parts);
         }
     }

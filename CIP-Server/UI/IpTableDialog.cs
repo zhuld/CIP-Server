@@ -6,6 +6,7 @@
 // ============================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -61,7 +62,7 @@ namespace CipServerSim.UI
             head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var title = UiTheme.SectionTitle("IP 表 (IPID → 设备名)");
             title.Margin = new Padding(0, 3, 0, 0);
-            var hint = UiTheme.Caption("IPID 0-255 · 不在表内的设备以 FF FF 02 拒绝");
+            var hint = UiTheme.Caption("IPID 1-253 · 不在表内的设备以 FF FF 02 拒绝");
             hint.Margin = new Padding(0, 5, 0, 0);
             head.Controls.Add(title, 0, 0);
             head.Controls.Add(hint, 1, 0);
@@ -123,6 +124,26 @@ namespace CipServerSim.UI
 
         void BtnOk_Click(object sender, EventArgs e)
         {
+            var seen = new HashSet<int>();
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                if (row.IsNewRow) continue;
+                int ipid;
+                if (!int.TryParse(Convert.ToString(row.Cells[0].Value), out ipid) ||
+                    ipid < State.DeviceConfig.MinIpid || ipid > State.DeviceConfig.MaxIpid)
+                {
+                    MessageBox.Show(string.Format("IPID 必须是 {0}-{1} 之间的整数",
+                        State.DeviceConfig.MinIpid, State.DeviceConfig.MaxIpid),
+                        "IPID 无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (!seen.Add(ipid))
+                {
+                    MessageBox.Show(string.Format("IPID {0} 重复，请为每个设备使用唯一 IPID", ipid),
+                        "IPID 重复", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
             DialogResult = DialogResult.OK;
             Close();
         }
@@ -136,7 +157,7 @@ namespace CipServerSim.UI
                 if (row.IsNewRow) continue;
                 int ipid;
                 if (!int.TryParse(Convert.ToString(row.Cells[0].Value), out ipid)) continue;
-                if (ipid < 0 || ipid > 255) continue;
+                if (ipid < State.DeviceConfig.MinIpid || ipid > State.DeviceConfig.MaxIpid) continue;
                 list.Add(new State.IpEntry { Ipid = ipid, Name = Convert.ToString(row.Cells[1].Value) ?? "" });
             }
             return list.ToArray();

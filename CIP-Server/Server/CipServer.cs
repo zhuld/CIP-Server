@@ -52,17 +52,21 @@ namespace CipServerSim.Server
             if (Running) return;
             try
             {
-                l94 = new TcpListener(IPAddress.Any, config.Port41794);
+                IPAddress listenAddress;
+                if (!IPAddress.TryParse(config.ListenAddress, out listenAddress))
+                    throw new InvalidOperationException("监听地址无效: " + (config.ListenAddress ?? "(空)"));
+
+                l94 = new TcpListener(listenAddress, config.Port41794);
                 l94.Start();
                 Log.Info(string.Format("√ CIP 模拟服务器已启动 · 型号 {0} · 固件 {1} · 主机名 {2}",
                     config.Model, config.Firmware, config.HostName));
-                Log.Info(string.Format("  监听 0.0.0.0:{0} (CIP raw)", config.Port41794));
+                Log.Info(string.Format("  监听 {0}:{1} (CIP raw)", listenAddress, config.Port41794));
 
                 if (config.Enable41795)
                 {
-                    l95 = new TcpListener(IPAddress.Any, config.Port41795);
+                    l95 = new TcpListener(listenAddress, config.Port41795);
                     l95.Start();
-                    Log.Info(string.Format("  监听 0.0.0.0:{0} (packetized)", config.Port41795));
+                    Log.Info(string.Format("  监听 {0}:{1} (packetized)", listenAddress, config.Port41795));
                 }
                 Log.Info(string.Format("  IP 表: {0}", config.IpTableSummary()));
 

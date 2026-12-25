@@ -793,6 +793,9 @@ namespace CipServerSim.UI
                 catch (Exception ex)
                 {
                     Log.Info("× IP 表写入 config.json 失败: " + ex.Message);
+                    MessageBox.Show("IP 表已在当前运行中更新，但保存到 config.json 失败: " + ex.Message,
+                        "保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
                 }
                 MessageBox.Show("IP 表已更新并保存到 config.json，重启服务器后生效", "提示",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -814,10 +817,13 @@ namespace CipServerSim.UI
             {
                 config.Save(DeviceConfig.DefaultPath);   // 顺手持久化界面上的设置
             }
-            catch { /* 保存失败不阻塞启动 */ }
+            catch (Exception ex)
+            {
+                Log.Info("× config.json 保存失败，服务器仍将启动: " + ex.Message);
+            }
 
-            var newJoins = new JoinState(config);
-            var newServer = new CipServer(config, newJoins);
+            if (joins == null) joins = new JoinState(config);
+            var newServer = new CipServer(config, joins);
             newServer.SessionChanged += OnSessionChanged;
             newServer.SessionRemoved += OnSessionChanged;
             try
@@ -833,7 +839,6 @@ namespace CipServerSim.UI
                 return;
             }
 
-            joins = newJoins;
             server = newServer;
             pnlDigital.Init(joins, config);
             pnlAnalog.Init(joins, config);
@@ -856,7 +861,6 @@ namespace CipServerSim.UI
                 server.Stop();
             }
             server = null;
-            joins = null;
             clientSignature = "";
             pnlDigital.Shutdown();
             pnlAnalog.Shutdown();

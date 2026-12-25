@@ -16,7 +16,7 @@ python-cipclient 等客户端程序，无需真实的 Crestron 处理器。
 ## 功能
 
 - **模拟中控型号**：型号/固件版本/主机名可配置（CP4、MC4、PRO3、RMC4 等任意字符串）
-- **IPID 模拟**：内置 IP 表（IPID → 设备名），Sign-On 时校验；
+- **IPID 模拟**：IP 表（IPID → 设备名）由用户配置，Sign-On 时校验；
   在表中 → 注册成功（`00 00 00 1F`），不在 → 拒绝（`FF FF 02`，与真实中控一致）
 - **双端口监听**：
   - `41794` — CIP raw 消息协议（`[type][0x00][len][payload]`）
@@ -36,16 +36,17 @@ python-cipclient 等客户端程序，无需真实的 Crestron 处理器。
   - 客户端列表：远程地址、IPID、设备名、状态、协议模式、最后活动
   - 报文日志（窗口右侧面板）：十六进制 dump + 中文语义解析（TX/RX 分色），同时写入 `cip.log`
 - **现代化界面**：深色主题 + 应用图标 + 深色标题栏（DWM），高 DPI 屏下按系统缩放清晰渲染
-- **配置持久化**：`config.json`（界面保存 / IP 表对话框编辑）
+- **持久化**：`config.json` 保存设备配置；join 状态（数字/模拟/串口）自动写入
+  `joinstate.dat`，停止后再次启动服务器或重启程序都会保留
 
 ## 使用
 
 1. 打开 `CIP-Server.sln` 编译，或运行已构建的 `CIP-Server.exe`
-2. 顶部设置型号、固件、端口，点击【启动服务器】
+2. 在 IP 表中添加客户端将使用的 IPID，再设置型号、固件、端口并点击【启动服务器】
    （也可用命令行参数 `CIP-Server.exe autostart` 自动启动）
-3. 客户端连接 41794（raw）或 41795（packetized），完成 Sign-On 后即可收发 join
+3. 默认仅监听本机回环地址 `127.0.0.1`；客户端连接 41794（raw）或 41795（packetized），完成 Sign-On 后即可收发 join
 4. 在数字/模拟/串口页操作，状态会实时推送到所有已注册客户端；
-   客户端发来的 join 也会实时显示在界面上
+   客户端发来的 join 也会实时显示在界面上；状态自动保存，服务器重启后继续使用
 
 ## 界面技术要点（高 DPI / 深色标题栏 / 图标）
 
@@ -74,23 +75,23 @@ powershell -ExecutionPolicy Bypass -File tools\test-client.ps1 -Server 127.0.0.1
 
 脚本流程：Who-Is → Sign-On → 数字/模拟/串口 join 下发 → Update Request 回放 → Ping/Pong。
 
-## 配置文件（config.json）
+## 网络安全与配置文件（config.json）
+
+服务器默认只监听 `127.0.0.1`，且默认 IP 表为空，以避免在没有认证的情况下暴露可读写的 Join 状态。若要接受其他设备的连接，可将 `ListenAddress` 改为本机受信任网卡的 IP 地址；将其设为 `0.0.0.0` 会监听所有 IPv4 网卡。CIP 协议此实现不提供客户端身份认证或加密，因此仅应在可信网络中使用，并配置防火墙限制访问。
 
 ```json
 {
   "Model": "CP4",
   "Firmware": "v4.007.0014",
   "HostName": "CIP-SIM",
+  "ListenAddress": "127.0.0.1",
   "Port41794": 41794,
   "Port41795": 41795,
   "Enable41795": true,
   "DigitalJoins": 256,
   "AnalogJoins": 128,
   "SerialJoins": 64,
-  "IpTable": [
-    { "Ipid": 3, "Name": "TSW-1070 触摸屏" },
-    { "Ipid": 4, "Name": "XPanel 2.0" }
-  ]
+  "IpTable": []
 }
 ```
 

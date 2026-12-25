@@ -478,8 +478,9 @@ namespace CipServerSim.Server
             if (State != SessionState.Registered) return;   // 双保险：未注册会话不回放状态
             foreach (int j in owner.Joins.GetTouchedDigital())
             {
-                if (owner.Joins.GetDigital(j))
-                    SendRaw(CipCodec.DigitalJoinEvent(j, true), string.Format("回放 数字 join {0} = 高", j));
+                bool value = owner.Joins.GetDigital(j);
+                SendRaw(CipCodec.DigitalJoinEvent(j, value),
+                    string.Format("回放 数字 join {0} = {1}", j, value ? "高" : "低"));
             }
             foreach (int j in owner.Joins.GetTouchedAnalog())
             {
