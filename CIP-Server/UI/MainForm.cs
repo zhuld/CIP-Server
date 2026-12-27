@@ -386,7 +386,7 @@ namespace CipServerSim.UI
             head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));       // 在线客户端数
             var title = UiTheme.SectionTitle("客户端连接");
             title.Margin = new Padding(0, 3, 12, 0);
-            var hint = UiTheme.Caption("Who-Is → Sign-On → 注册回放 · 每秒刷新 · IPID 不在 IP 表内将被拒绝");
+            var hint = UiTheme.Caption("Who-Is → Sign-On → 注册回放 · 每秒刷新 · IPID 不在 IP 表内将被拒绝（本机回环除外）");
             hint.Dock = DockStyle.Fill;
             hint.TextAlign = ContentAlignment.MiddleRight;
             hint.Margin = new Padding(0, 5, 14, 0);
@@ -921,7 +921,9 @@ namespace CipServerSim.UI
                 var entry = s.HasIpid ? server.Config.FindIpEntry(s.Ipid) : null;
                 int index = gridClients.Rows.Add(s.RemoteAddr,
                     s.HasIpid ? string.Format("0x{0:X2}", s.Ipid) : "-",
-                    entry != null ? (entry.Name ?? "") : (s.HasIpid ? "未在 IP 表" : "-"),
+                    entry != null ? (entry.Name ?? "") :
+                        (s.HasIpid && s.State == SessionState.Registered && s.IsLoopback
+                            ? "本机回环" : (s.HasIpid ? "未在 IP 表" : "-")),
                     StateText(s.State),
                     s.FramingMode == Framing.Packetized ? "packetized 41795" : "raw 41794",
                     s.LastActivity.ToString("HH:mm:ss"));

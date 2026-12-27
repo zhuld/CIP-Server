@@ -62,7 +62,7 @@ namespace CipServerSim.UI
             head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var title = UiTheme.SectionTitle("IP 表 (IPID → 设备名)");
             title.Margin = new Padding(0, 3, 0, 0);
-            var hint = UiTheme.Caption("IPID 1-253 · 不在表内的设备以 FF FF 02 拒绝");
+            var hint = UiTheme.Caption("IPID 1-253 · 不在表内以 FF FF 02 拒绝（本机回环除外）");
             hint.Margin = new Padding(0, 5, 0, 0);
             head.Controls.Add(title, 0, 0);
             head.Controls.Add(hint, 1, 0);

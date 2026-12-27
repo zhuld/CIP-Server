@@ -6,7 +6,7 @@
 //  会话生命周期（raw 41794 为例）:
 //    TCP Accept → 发送 Who-Is(0F 00 01 02)
 //    → 客户端 Sign-On(0x0A 或 0x01，携带 IPID)
-//    → 校验 IP 表: 命中→注册成功(02 00 04 00 00 00 1F)；
+//    → 校验 IP 表(回环地址例外): 命中→注册成功(02 00 04 00 00 00 1F)；
 //                  未命中→拒绝(02 00 03 FF FF 02) 并在 1s 后断开
 //    → 客户端 Update Request → 回放全部 join 状态 + 0x16 + 0x1C
 //    → Ping/Pong 保活（10s 间隔，连续 5 次无应答断开）
@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -78,6 +79,7 @@ namespace CipServerSim.Server
         volatile bool closed;
 
         public string RemoteAddr { get; private set; }
+        public bool IsLoopback { get; private set; }
         public Framing FramingMode { get; private set; }
         public SessionState State { get; private set; }
         public int Ipid { get; private set; }
@@ -95,7 +97,9 @@ namespace CipServerSim.Server
             FramingMode = framing;
             State = SessionState.Connecting;
             Volatile.Write(ref lastActivityTicks, DateTime.Now.Ticks);
-            RemoteAddr = tcp.Client.RemoteEndPoint != null ? tcp.Client.RemoteEndPoint.ToString() : "未知";
+            var remoteEndPoint = tcp.Client.RemoteEndPoint as IPEndPoint;
+            RemoteAddr = remoteEndPoint != null ? remoteEndPoint.ToString() : "未知";
+            IsLoopback = remoteEndPoint != null && IPAddress.IsLoopback(remoteEndPoint.Address);
             tcp.NoDelay = true;                 // join 报文都很短，关闭 Nagle 合并以降低交互延迟
             tcp.SendTimeout = SendTimeoutMs;
             stream = tcp.GetStream();
@@ -374,19 +378,24 @@ namespace CipServerSim.Server
             return false;
         }
 
-        /// <summary>Sign-On：校验 IPID 是否在 IP 表中，注册成功或拒绝</summary>
+        /// <summary>Sign-On：校验 IPID 是否在 IP 表中（回环地址例外），注册成功或拒绝</summary>
         void HandleSignOn(int ipid, string format)
         {
             Ipid = ipid;
             HasIpid = true;
             var entry = owner.Config.FindIpEntry(ipid);
-            if (entry != null)
+            bool loopbackAllowed = IsLoopback &&
+                ipid >= DeviceConfig.MinIpid && ipid <= DeviceConfig.MaxIpid;
+            if (entry != null || loopbackAllowed)
             {
+                string deviceName = entry != null
+                    ? entry.Name ?? ""
+                    : "本机回环";
                 State = SessionState.Registered;
                 SendRaw(CipCodec.AcceptRegistration(),
-                    string.Format("注册成功(IPID 0x{0:X2} · {1})", ipid, entry.Name ?? ""));
+                    string.Format("注册成功(IPID 0x{0:X2} · {1})", ipid, deviceName));
                 Log.Info(string.Format("√ 客户端 {0} 以 IPID 0x{1:X2} ({2}) 注册成功 [{3}]",
-                    RemoteAddr, ipid, entry.Name ?? "", format));
+                    RemoteAddr, ipid, deviceName, format));
                 owner.KickExisting(ipid, this);
                 owner.OnSessionUpdated(this);
             }
